@@ -1,0 +1,27 @@
+{
+  "name": "leilao-da-resenha",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Leilão da Resenha — Jogo multiplayer online de leilão de coleções com R$ 100 fictícios",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "npm --workspace=shared run build && concurrently -n SERVER,CLIENT -c green,cyan \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
+    "build": "npm --workspace=shared run build && npm --workspace=server run build && npm --workspace=client run build",
+    "start": "node server/dist/index.js",
+    "test": "npm --workspace=shared run build && npm --workspace=server run test",
+    "test:e2e": "npx playwright test",
+    "typecheck": "npm --workspace=shared run build && npm --workspace=server run typecheck && npm --workspace=client run typecheck"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "concurrently": "^9.1.0",
+    "playwright": "^1.49.1"
+  }
+}

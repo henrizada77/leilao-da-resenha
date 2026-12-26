@@ -1,0 +1,14 @@
+node_modules/
+dist/
+shared/dist/
+server/dist/
+client/dist/
+data/
+.env
+.env.local
+test-results/
+playwright-report/
+*.log
+.DS_Store
+Thumbs.db
+Colagem de UI neon de leilão multiplayer.png
