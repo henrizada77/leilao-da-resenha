@@ -3,7 +3,8 @@ dist/
 shared/dist/
 server/dist/
 client/dist/
-data/
+/data/
+*.tsbuildinfo
 .env
 .env.local
 test-results/
