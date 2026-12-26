@@ -122,7 +122,7 @@ export const ThemesPage: React.FC<ThemesPageProps> = ({ onNavigate }) => {
             Banco de Temas ({themes.length})
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Explore os 15 temas oficiais (300 objetos) ou cadastre novos temas e objetos da sua
+            Explore os 25 temas oficiais (500 objetos) ou cadastre novos temas e objetos da sua
             turma direto no banco!
           </p>
         </div>

@@ -320,6 +320,24 @@ export const App: React.FC = () => {
     );
   };
 
+  const handlePassItem = () => {
+    if (!room) return;
+    getSocket().emit('auction:pass', { roomCode: room.roomCode }, (res) => {
+      if (!res.ok && res.error) {
+        pushToast('warning', res.error);
+      }
+    });
+  };
+
+  const handleSkipItem = () => {
+    if (!room) return;
+    getSocket().emit('auction:skipItem', { roomCode: room.roomCode }, (res) => {
+      if (!res.ok && res.error) {
+        pushToast('warning', res.error);
+      }
+    });
+  };
+
   const handleVote = (targetPlayerId: string) => {
     if (!room) return;
     getSocket().emit('game:vote', { roomCode: room.roomCode, targetPlayerId }, (res) => {
@@ -362,9 +380,9 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleSendReaction = (emoji: string) => {
+  const handleSendReaction = (emoji: string, text?: string) => {
     if (!room) return;
-    getSocket().emit('room:react', { roomCode: room.roomCode, emoji });
+    getSocket().emit('room:react', { roomCode: room.roomCode, emoji, text });
   };
 
   const route = parseRoute(pathname);
@@ -434,6 +452,8 @@ export const App: React.FC = () => {
             onKickPlayer={handleKickPlayer}
             onLeave={handleLeaveRoom}
             onPlaceBid={handlePlaceBid}
+            onPassItem={handlePassItem}
+            onSkipItem={handleSkipItem}
             onVote={handleVote}
             onSkipVote={handleSkipVote}
             onExtendVoting={handleExtendVoting}

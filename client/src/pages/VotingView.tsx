@@ -1,37 +1,49 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   Clock,
   FastForward,
+  Gamepad2,
   Heart,
   ShieldOff,
   SkipForward,
   Sparkles,
   Trophy,
 } from 'lucide-react';
-import { evaluatePlayerCollection, type RoomStateSnapshot } from '@leilao/shared';
+import {
+  evaluatePlayerCollection,
+  type ReactionBroadcast,
+  type RoomStateSnapshot,
+} from '@leilao/shared';
 import { CountdownRing } from '../components/CountdownRing';
+import { AntiTediumWidget } from '../components/AntiTediumWidget';
+import { FloatingReactionsOverlay } from '../components/FloatingReactions';
 import { soundEngine } from '../utils/soundEngine';
 
 interface VotingViewProps {
   room: RoomStateSnapshot;
   myPlayerId: string;
+  reactions: ReactionBroadcast[];
   onVote: (targetPlayerId: string) => void;
   onSkipVote: () => void;
   onExtendVoting: () => void;
   onEndVotingEarly: () => void;
+  onSendReaction: (emoji: string, text?: string) => void;
 }
 
 export const VotingView: React.FC<VotingViewProps> = ({
   room,
   myPlayerId,
+  reactions,
   onVote,
   onSkipVote,
   onExtendVoting,
   onEndVotingEarly,
+  onSendReaction,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showAntiTedium, setShowAntiTedium] = useState(false);
   const me = room.players.find((p) => p.id === myPlayerId);
   const activePlayers = room.players.filter((p) => !p.isSpectator);
   const voting = room.voting;
@@ -250,6 +262,18 @@ export const VotingView: React.FC<VotingViewProps> = ({
 
       {/* Debate & Host Controls */}
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playClick();
+            setShowAntiTedium(true);
+          }}
+          className="px-5 py-2.5 rounded-full bg-[#132B06] hover:bg-[#1D3E0A] border border-[#84FF00]/55 text-sm font-extrabold text-[#84FF00] inline-flex items-center gap-2 transition"
+        >
+          <Gamepad2 className="w-4 h-4" />
+          Antitédio & Zoeira
+        </button>
+
         {!isSpectator && !hasVoted && (
           <button
             type="button"
@@ -292,6 +316,17 @@ export const VotingView: React.FC<VotingViewProps> = ({
           </>
         )}
       </div>
+
+      <FloatingReactionsOverlay reactions={reactions} />
+
+      <AnimatePresence>
+        {showAntiTedium && (
+          <AntiTediumWidget
+            onSendTaunt={(emoji, text) => onSendReaction(emoji, text)}
+            onClose={() => setShowAntiTedium(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

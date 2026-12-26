@@ -109,6 +109,20 @@ export interface ClientToServerEvents {
     ack: (res: AckResponse<{ amount: number }>) => void
   ) => void;
 
+  'auction:pass': (
+    payload: {
+      roomCode: string;
+    },
+    ack: (res: AckResponse) => void
+  ) => void;
+
+  'auction:skipItem': (
+    payload: {
+      roomCode: string;
+    },
+    ack: (res: AckResponse) => void
+  ) => void;
+
   'game:vote': (
     payload: {
       roomCode: string;
@@ -156,6 +170,7 @@ export interface ClientToServerEvents {
     payload: {
       roomCode: string;
       emoji: string;
+      text?: string;
     },
     ack?: (res: AckResponse) => void
   ) => void;

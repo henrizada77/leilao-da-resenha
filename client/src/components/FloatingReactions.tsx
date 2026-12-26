@@ -4,28 +4,37 @@ import { LIVE_REACTIONS, type ReactionBroadcast } from '@leilao/shared';
 
 interface FloatingReactionsProps {
   reactions: ReactionBroadcast[];
-  onSend: (emoji: string) => void;
+  onSend: (emoji: string, text?: string) => void;
 }
 
 export const FloatingReactionsOverlay: React.FC<{ reactions: ReactionBroadcast[] }> = ({
   reactions,
 }) => {
   return (
-    <div className="fixed bottom-24 right-4 sm:right-8 z-40 pointer-events-none flex flex-col items-end gap-2">
+    <div className="fixed bottom-20 right-4 sm:right-8 z-40 pointer-events-none flex flex-col items-end gap-2 max-w-[85vw]">
       <AnimatePresence>
         {reactions.map((r) => (
           <motion.div
             key={r.id}
-            initial={{ opacity: 0, y: 24, scale: 0.7 }}
+            initial={{ opacity: 0, y: 24, scale: 0.78 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -48, scale: 0.9 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0D1526]/95 border border-white/15 shadow-lg"
+            exit={{ opacity: 0, y: -42, scale: 0.9 }}
+            transition={{ duration: 0.3, ease: 'easeOut' }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-full border shadow-xl ${
+              r.text
+                ? 'bg-[#132B06]/95 border-[#84FF00]/65 text-white'
+                : 'bg-[#0E1422]/95 border-white/15 text-slate-100'
+            }`}
           >
-            <span className="text-xl leading-none">{r.emoji}</span>
-            <span className="text-xs font-semibold text-slate-200 max-w-[110px] truncate">
+            <span className="text-xl leading-none shrink-0">{r.emoji}</span>
+            <span className="text-xs font-extrabold text-[#84FF00] shrink-0">
               {r.nickname}
             </span>
+            {r.text && (
+              <span className="text-xs font-bold text-white truncate max-w-[200px]">
+                “{r.text}”
+              </span>
+            )}
           </motion.div>
         ))}
       </AnimatePresence>
@@ -37,7 +46,7 @@ export const ReactionBar: React.FC<{ onSend: FloatingReactionsProps['onSend'] }>
   onSend,
 }) => {
   return (
-    <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#0D1526] border border-white/10">
+    <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#111726] border border-white/12">
       {LIVE_REACTIONS.map((emoji) => (
         <button
           key={emoji}

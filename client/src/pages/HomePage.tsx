@@ -150,7 +150,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 className="px-6 py-4 rounded-full bg-[#131B2E] hover:bg-[#1C2842] border border-white/15 text-slate-100 font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition"
               >
                 <BookOpen className="w-5 h-5 text-[#84FF00]" />
-                15+ Temas
+                25+ Temas
               </button>
             </div>
 
@@ -289,11 +289,11 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
             <div>
               <div className="font-display text-lg font-black uppercase text-white">
-                15 Temas & 300 Objetos
+                25 Temas & 500 Objetos
               </div>
               <p className="text-xs sm:text-sm text-slate-400 mt-1 leading-relaxed">
-                Do melhor quintal ao apocalipse zumbi. Dispute itens lendários, combos secretos e
-                Caixas Misteriosas.
+                Do plano de assalto e reality show ao apocalipse zumbi e carro tunado. Dispute
+                combos secretos e Caixas Misteriosas.
               </p>
             </div>
           </div>

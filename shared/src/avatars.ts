@@ -27,6 +27,15 @@ export const AVATAR_EMOJIS = [
 
 export const LIVE_REACTIONS = ['🔥', '😂', '💸', '😱', '🤡', '👏'] as const;
 
+export const LIVE_TAUNTS = [
+  { emoji: '💸', text: 'Vai pagar caro nisso?!' },
+  { emoji: '🤡', text: 'Caiu na cilada!' },
+  { emoji: '🔥', text: 'Briga boa, sobe mais!' },
+  { emoji: '🐷', text: 'Mão de vaca detectado!' },
+  { emoji: '⚡', text: 'Bate logo esse martelo!' },
+  { emoji: '👑', text: 'Esse já tem dono!' },
+] as const;
+
 export const RANDOM_NICKNAMES = [
   'ReiDoLance',
   'MãoDeVaca',

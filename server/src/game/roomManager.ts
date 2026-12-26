@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   AVATAR_EMOJIS,
   LIVE_REACTIONS,
+  LIVE_TAUNTS,
   STARTING_BUDGET,
   aggregateMatchResults,
   calculateRoundAwards,
@@ -97,6 +98,7 @@ interface InternalAuction {
   cashback: number;
   currentBid: number;
   highestBidderId: string | null;
+  passedPlayerIds: Set<string>;
   bidHistory: BidEntry[];
   startedAt: number;
   endsAt: number;
@@ -950,6 +952,7 @@ export class RoomManager {
       cashback: scheduled.cashback,
       currentBid: 0,
       highestBidderId: null,
+      passedPlayerIds: new Set<string>(),
       bidHistory: [],
       startedAt: now,
       endsAt: now + durationMs,
@@ -1001,6 +1004,11 @@ export class RoomManager {
     // Rule: Leader cannot outbid themselves
     if (room.auction.highestBidderId === player.id) {
       return { ok: false, error: 'Você já está liderando este leilão!' };
+    }
+
+    // Rule: Passed players cannot bid again on this same item
+    if (room.auction.passedPlayerIds.has(player.id)) {
+      return { ok: false, error: 'Você já passou este item!' };
     }
 
     // Anti-double-click guard
@@ -1058,12 +1066,13 @@ export class RoomManager {
     };
     room.auction.bidHistory.push(entry);
 
-    // Check if any OTHER connected active player can legally outbid
+    // Check if any OTHER connected active non-passed player can legally outbid
     const someoneCanOutbid = room.players.some(
       (p) =>
         !p.isSpectator &&
         p.connected &&
         p.id !== player.id &&
+        !room.auction!.passedPlayerIds.has(p.id) &&
         p.budget >= bidAmount + 1
     );
 
@@ -1093,6 +1102,104 @@ export class RoomManager {
     this.broadcaster.emitState(room.roomCode, this.buildSnapshot(room));
 
     return { ok: true, data: { amount: bidAmount } };
+  }
+
+  public passItem(socketId: string): AckResponse {
+    const ctx = this.socketLookup.get(socketId);
+    if (!ctx) return { ok: false, error: 'Você não está em uma sala.' };
+
+    const room = this.rooms.get(ctx.roomCode);
+    if (!room) return { ok: false, error: 'Sala não encontrada.' };
+
+    if (room.phase !== 'AUCTION_ACTIVE' || !room.auction || room.auction.resolved) {
+      return { ok: false, error: 'Nenhum leilão ativo neste momento.' };
+    }
+
+    const player = room.players.find((p) => p.id === ctx.playerId);
+    if (!player) return { ok: false, error: 'Jogador não encontrado.' };
+    if (player.isSpectator) {
+      return { ok: false, error: 'Espectadores não participam dos lances.' };
+    }
+    if (!player.connected) {
+      return { ok: false, error: 'Reconecte para interagir com o leilão.' };
+    }
+    if (room.auction.highestBidderId === player.id) {
+      return { ok: false, error: 'Você está liderando o leilão e não pode passar!' };
+    }
+    if (room.auction.passedPlayerIds.has(player.id)) {
+      return { ok: true };
+    }
+
+    const auction = room.auction;
+    auction.passedPlayerIds.add(player.id);
+    room.lastActivityAt = Date.now();
+
+    const activeConnected = room.players.filter((p) => !p.isSpectator && p.connected);
+
+    // Case 1: Nobody has bid yet, and everyone eligible has passed (or cannot afford R$ 1) -> withdraw immediately!
+    if (auction.currentBid === 0) {
+      const anyoneLeftCanOpen = activeConnected.some(
+        (p) => !auction.passedPlayerIds.has(p.id) && p.budget >= 1
+      );
+      if (!anyoneLeftCanOpen) {
+        this.broadcaster.emitToast(room.roomCode, {
+          type: 'info',
+          message: '⏭️ Todos passaram! Objeto retirado do leilão.',
+        });
+        this.resolveAuction(room, auction.sequenceId);
+        return { ok: true };
+      }
+    } else {
+      // Case 2: Someone is leading, and nobody left can outbid them -> shorten timer cleanly!
+      const someoneCanOutbid = activeConnected.some(
+        (p) =>
+          p.id !== auction.highestBidderId &&
+          !auction.passedPlayerIds.has(p.id) &&
+          p.budget >= auction.currentBid + 1
+      );
+      if (!someoneCanOutbid && !auction.uncontested) {
+        auction.uncontested = true;
+        const now = Date.now();
+        const remaining = Math.max(0, auction.endsAt - now);
+        const fastCloseMs = Math.min(remaining, Math.min(1200, this.timings.uncontestedMs));
+        auction.endsAt = now + fastCloseMs;
+        this.clearPhaseTimer(room);
+        const seq = auction.sequenceId;
+        room.phaseTimer = setTimeout(() => {
+          this.resolveAuction(room, seq);
+        }, fastCloseMs);
+        this.broadcaster.emitToast(room.roomCode, {
+          type: 'info',
+          message: '⏭️ Todos os adversários passaram! Martelo batendo...',
+        });
+      }
+    }
+
+    this.broadcaster.emitState(room.roomCode, this.buildSnapshot(room));
+    return { ok: true };
+  }
+
+  public skipItemAsHost(socketId: string): AckResponse {
+    const ctx = this.socketLookup.get(socketId);
+    if (!ctx) return { ok: false, error: 'Você não está em uma sala.' };
+
+    const room = this.rooms.get(ctx.roomCode);
+    if (!room) return { ok: false, error: 'Sala não encontrada.' };
+
+    const actor = room.players.find((p) => p.id === ctx.playerId);
+    if (!actor?.isHost) {
+      return { ok: false, error: 'Apenas o admin pode pular o item imediatamente.' };
+    }
+    if (room.phase !== 'AUCTION_ACTIVE' || !room.auction || room.auction.resolved) {
+      return { ok: false, error: 'Nenhum leilão ativo para pular.' };
+    }
+
+    this.broadcaster.emitToast(room.roomCode, {
+      type: 'info',
+      message: '⏭️ Admin avançou o item atual!',
+    });
+    this.resolveAuction(room, room.auction.sequenceId);
+    return { ok: true };
   }
 
   private resolveAuction(room: InternalRoom, expectedSeq: number): void {
@@ -1493,7 +1600,7 @@ export class RoomManager {
     return { ok: true };
   }
 
-  public sendReaction(socketId: string, emoji: string): AckResponse {
+  public sendReaction(socketId: string, emoji: string, text?: string): AckResponse {
     const ctx = this.socketLookup.get(socketId);
     if (!ctx) return { ok: false, error: 'Não está em uma sala.' };
 
@@ -1508,12 +1615,21 @@ export class RoomManager {
       return { ok: false, error: 'Devagar com as reações!' };
     }
 
-    const safeEmoji = (LIVE_REACTIONS as readonly string[]).includes(emoji) ? emoji : '🔥';
+    const matchedTaunt = text
+      ? LIVE_TAUNTS.find((t) => t.text === text)
+      : undefined;
+    const safeEmoji = matchedTaunt
+      ? matchedTaunt.emoji
+      : (LIVE_REACTIONS as readonly string[]).includes(emoji)
+        ? emoji
+        : '🔥';
+
     player.lastReactionAt = now;
 
     this.broadcaster.emitReaction(room.roomCode, {
       id: uuidv4(),
       emoji: safeEmoji,
+      text: matchedTaunt?.text,
       nickname: player.nickname,
       avatar: player.avatar,
       timestamp: now,
@@ -1566,6 +1682,7 @@ export class RoomManager {
       highestBidderId: leader?.id ?? null,
       highestBidderNickname: leader?.nickname ?? null,
       highestBidderAvatar: leader?.avatar ?? null,
+      passedPlayerIds: Array.from(a.passedPlayerIds),
       bidHistory: a.bidHistory.slice(-12),
       startedAt: a.startedAt,
       endsAt: a.endsAt,

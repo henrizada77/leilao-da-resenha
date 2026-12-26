@@ -5,10 +5,12 @@ import {
   Crown,
   Eye,
   Flame,
+  Gamepad2,
   Gavel,
   Layers,
   Send,
   ShieldAlert,
+  SkipForward,
   Sparkles,
   Zap,
 } from 'lucide-react';
@@ -22,6 +24,7 @@ import { ItemArtwork } from '../components/ItemArtwork';
 import { CountdownRing } from '../components/CountdownRing';
 import { FloatingReactionsOverlay, ReactionBar } from '../components/FloatingReactions';
 import { CollectionModal } from '../components/CollectionModal';
+import { AntiTediumWidget } from '../components/AntiTediumWidget';
 import { soundEngine } from '../utils/soundEngine';
 
 interface AuctionViewProps {
@@ -29,7 +32,9 @@ interface AuctionViewProps {
   myPlayerId: string;
   reactions: ReactionBroadcast[];
   onPlaceBid: (amount: number, expectedCurrentBid: number) => void;
-  onSendReaction: (emoji: string) => void;
+  onPassItem: () => void;
+  onSkipItem: () => void;
+  onSendReaction: (emoji: string, text?: string) => void;
   biddingPending: boolean;
 }
 
@@ -38,10 +43,13 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
   myPlayerId,
   reactions,
   onPlaceBid,
+  onPassItem,
+  onSkipItem,
   onSendReaction,
   biddingPending,
 }) => {
   const [inspectPlayerId, setInspectPlayerId] = useState<string | null>(null);
+  const [showAntiTedium, setShowAntiTedium] = useState(false);
   const [customBidInput, setCustomBidInput] = useState<string>('');
 
   const me = room.players.find((p) => p.id === myPlayerId);
@@ -54,7 +62,11 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
   const eventBanner = room.eventBanner;
 
   const isLeader = Boolean(auction && auction.highestBidderId === myPlayerId);
+  const isHost = Boolean(me?.isHost);
   const isSpectator = Boolean(me?.isSpectator);
+  const passedIds = auction?.passedPlayerIds ?? [];
+  const hasPassed = passedIds.includes(myPlayerId);
+  const connectedActiveCount = activePlayers.filter((p) => p.connected).length;
   const myBudget = me?.budget ?? 0;
   const currentBid = auction?.currentBid ?? 0;
   const minNextBid = currentBid + 1;
@@ -65,6 +77,7 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
     !auction?.resolved &&
     !isSpectator &&
     !isLeader &&
+    !hasPassed &&
     !biddingPending;
 
   useEffect(() => {
@@ -175,6 +188,33 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
               💸 Cashback R$ {auction.cashback}
             </span>
           ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              setShowAntiTedium(true);
+            }}
+            data-testid="btn-open-antitedio"
+            className="px-3 py-1 rounded-full bg-[#132B06] hover:bg-[#1D3E0A] border border-[#84FF00]/45 text-xs font-extrabold text-[#84FF00] inline-flex items-center gap-1 transition"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            Antitédio
+          </button>
+          {isHost && room.phase === 'AUCTION_ACTIVE' && auction && !auction.resolved && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                onSkipItem();
+              }}
+              data-testid="btn-admin-skip"
+              title="Avançar este item imediatamente (Admin)"
+              className="px-3 py-1 rounded-full bg-white/8 hover:bg-white/15 border border-white/15 text-xs font-bold text-slate-200 inline-flex items-center gap-1 transition"
+            >
+              <SkipForward className="w-3.5 h-3.5 text-[#FFD028]" />
+              Pular (Admin)
+            </button>
+          )}
           {auction && (
             <span
               className="px-3.5 py-1 rounded-full bg-[#132B06] border border-[#84FF00]/50 text-xs font-black text-[#84FF00] font-mono"
@@ -333,6 +373,26 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
                       <Crown className="w-6 h-6 text-[#FFD028]" />
                       Você está liderando com R$ {currentBid}!
                     </div>
+                  ) : hasPassed ? (
+                    <div
+                      data-testid="passed-banner"
+                      className="py-3.5 px-5 rounded-2xl sm:rounded-full bg-[#151D30] border border-white/15 text-slate-200 font-bold text-sm sm:text-base text-center flex flex-wrap items-center justify-center gap-3"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <SkipForward className="w-5 h-5 text-slate-400" />
+                        Você passou este item ({passedIds.length}/
+                        {Math.max(1, connectedActiveCount - (auction.highestBidderId ? 1 : 0))}{' '}
+                        passaram)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAntiTedium(true)}
+                        className="px-3.5 py-1 rounded-full bg-[#132B06] border border-[#84FF00]/55 text-xs font-extrabold text-[#84FF00] inline-flex items-center gap-1"
+                      >
+                        <Gamepad2 className="w-3.5 h-3.5" />
+                        Jogar Antitédio
+                      </button>
+                    </div>
                   ) : (
                     <>
                       <div className="grid grid-cols-3 gap-2.5">
@@ -401,12 +461,31 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
                             type="submit"
                             disabled={!customValid}
                             data-testid="btn-submit-custom-bid"
-                            className="px-6 py-2.5 rounded-2xl sm:rounded-full bg-[#1C2C14] hover:bg-[#263E1B] disabled:opacity-40 border border-[#84FF00]/60 text-[#84FF00] font-display text-sm font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition shrink-0"
+                            className="px-5 py-2.5 rounded-2xl sm:rounded-full bg-[#1C2C14] hover:bg-[#263E1B] disabled:opacity-40 border border-[#84FF00]/60 text-[#84FF00] font-display text-sm font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition shrink-0"
                           >
                             <Send className="w-4 h-4" />
-                            {currentBid === 0 ? 'Abrir Lance' : 'Cobrir Valor'}
+                            {currentBid === 0 ? 'Abrir Lance' : 'Cobrir'}
                           </button>
                         </form>
+
+                        <button
+                          type="button"
+                          disabled={room.phase !== 'AUCTION_ACTIVE' || auction.resolved}
+                          onClick={() => {
+                            soundEngine.playClick();
+                            onPassItem();
+                          }}
+                          data-testid="btn-pass-item"
+                          className="px-5 py-2.5 rounded-2xl sm:rounded-full bg-[#1A2133] hover:bg-[#27314A] disabled:opacity-40 border border-white/18 text-slate-200 hover:text-white font-display text-sm font-black uppercase tracking-wide inline-flex items-center justify-center gap-1.5 transition shrink-0"
+                        >
+                          <SkipForward className="w-4 h-4 text-slate-300" />
+                          Passar Item
+                          {passedIds.length > 0 && (
+                            <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/10 text-[11px] font-bold tabular-nums">
+                              {passedIds.length}
+                            </span>
+                          )}
+                        </button>
 
                         <div className="flex justify-center sm:justify-end">
                           <ReactionBar
@@ -581,6 +660,7 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
             <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
               {activePlayers.map((p) => {
                 const leading = auction?.highestBidderId === p.id;
+                const playerPassed = passedIds.includes(p.id);
                 const isMe = p.id === myPlayerId;
                 const budgetPct = Math.max(0, Math.min(100, (p.budget / STARTING_BUDGET) * 100));
 
@@ -593,9 +673,11 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
                     className={`w-full text-left rounded-2xl p-3 border transition ${
                       leading
                         ? 'bg-[#1A243E] border-[#FFD028]/75 shadow-md'
-                        : isMe
-                          ? 'bg-[#122214] border-[#84FF00]/45'
-                          : 'bg-[#090E1A] border-white/10 hover:bg-[#141D31]'
+                        : playerPassed
+                          ? 'bg-[#090E1A]/70 border-white/8 opacity-65'
+                          : isMe
+                            ? 'bg-[#122214] border-[#84FF00]/45'
+                            : 'bg-[#090E1A] border-white/10 hover:bg-[#141D31]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -615,6 +697,11 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
                               {p.nickname}
                             </span>
                             {leading && <Crown className="w-3.5 h-3.5 text-[#FFD028] shrink-0" />}
+                            {playerPassed && (
+                              <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase text-slate-300 shrink-0">
+                                Passou
+                              </span>
+                            )}
                             {!p.connected && (
                               <span className="text-[10px] text-[#FF8599] font-bold">offline</span>
                             )}
@@ -719,6 +806,15 @@ export const AuctionView: React.FC<AuctionViewProps> = ({
             theme={room.currentTheme}
             isOwnCollection={inspectedPlayer.id === myPlayerId}
             onClose={() => setInspectPlayerId(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showAntiTedium && (
+          <AntiTediumWidget
+            onSendTaunt={(emoji, text) => onSendReaction(emoji, text)}
+            onClose={() => setShowAntiTedium(false)}
           />
         )}
       </AnimatePresence>

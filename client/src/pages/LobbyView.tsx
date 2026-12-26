@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import {
   Check,
   Copy,
   Eye,
+  Gamepad2,
   Lock,
   LogOut,
   MessageCircle,
@@ -13,19 +15,30 @@ import {
   Sparkles,
   UserMinus,
   Users,
+  Zap,
 } from 'lucide-react';
-import type { RoomSettings, RoomStateSnapshot, ThemeSummary, WinnerMode } from '@leilao/shared';
+import type {
+  ReactionBroadcast,
+  RoomSettings,
+  RoomStateSnapshot,
+  ThemeSummary,
+  WinnerMode,
+} from '@leilao/shared';
 import { apiListThemes } from '../services/api';
+import { AntiTediumWidget } from '../components/AntiTediumWidget';
+import { FloatingReactionsOverlay } from '../components/FloatingReactions';
 import { soundEngine } from '../utils/soundEngine';
 
 interface LobbyViewProps {
   room: RoomStateSnapshot;
   myPlayerId: string;
+  reactions: ReactionBroadcast[];
   onUpdateSettings: (settings: Partial<RoomSettings>) => void;
   onStartGame: () => void;
   onToggleSpectator: () => void;
   onKickPlayer: (targetId: string) => void;
   onLeave: () => void;
+  onSendReaction: (emoji: string, text?: string) => void;
   starting: boolean;
 }
 
@@ -58,15 +71,18 @@ const WINNER_MODE_OPTIONS: Array<{
 export const LobbyView: React.FC<LobbyViewProps> = ({
   room,
   myPlayerId,
+  reactions,
   onUpdateSettings,
   onStartGame,
   onToggleSpectator,
   onKickPlayer,
   onLeave,
+  onSendReaction,
   starting,
 }) => {
   const [themes, setThemes] = useState<ThemeSummary[]>([]);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
+  const [showAntiTedium, setShowAntiTedium] = useState(false);
 
   useEffect(() => {
     apiListThemes()
@@ -146,6 +162,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              setShowAntiTedium(true);
+            }}
+            data-testid="btn-open-antitedio"
+            className="px-4 py-2 rounded-full bg-[#132B06] hover:bg-[#1D3E0A] border border-[#84FF00]/55 text-xs sm:text-sm font-extrabold text-[#84FF00] inline-flex items-center gap-1.5 transition"
+          >
+            <Gamepad2 className="w-4 h-4" />
+            Antitédio
+          </button>
+
           <button
             type="button"
             onClick={() => copyToClipboard(inviteUrl, 'link')}
@@ -334,12 +363,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
         {/* Right: Match Rules Studio Console */}
         <section className="lg:col-span-7 card-arena rounded-3xl p-6 space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-2xl font-black text-white flex items-center gap-2">
               <Settings2 className="w-5 h-5 text-[#84FF00]" />
               Console de Regras
             </h2>
-            {!isHost && (
+            {isHost ? (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  onUpdateSettings({
+                    bidTimerSeconds: 7,
+                    itemsPerRound: 10,
+                    chaosEnabled: true,
+                    winnerMode: 'vote_only',
+                    votingEnabled: true,
+                  });
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#2B2007] hover:bg-[#3F2E09] border border-[#FFD028]/55 text-xs font-extrabold text-[#FFD028] inline-flex items-center gap-1.5 transition"
+              >
+                <Zap className="w-3.5 h-3.5 fill-current" />
+                Preset Turbo Antitédio
+              </button>
+            ) : (
               <span className="text-xs font-semibold text-slate-400">
                 Configurado pelo admin
               </span>
@@ -559,13 +606,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             ) : (
               <div className="rounded-2xl bg-[#090E1A] border border-white/8 px-4 py-3 text-xs text-slate-300">
                 A roleta vai sortear automaticamente entre{' '}
-                <strong className="text-[#84FF00]">{themes.length || 15} temas disponíveis</strong>{' '}
+                <strong className="text-[#84FF00]">{themes.length || 25} temas disponíveis</strong>{' '}
                 sem repetir na mesma partida.
               </div>
             )}
           </div>
         </section>
       </div>
+
+      <FloatingReactionsOverlay reactions={reactions} />
+
+      <AnimatePresence>
+        {showAntiTedium && (
+          <AntiTediumWidget
+            onSendTaunt={(emoji, text) => onSendReaction(emoji, text)}
+            onClose={() => setShowAntiTedium(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

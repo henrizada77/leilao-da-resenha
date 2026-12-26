@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   STARTING_BUDGET,
   calculateRoundAwards,
@@ -37,9 +37,9 @@ function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-describe('Banco de Temas e Objetos (15 temas x 20 itens)', () => {
-  it('possui pelo menos 15 temas com 20 objetos únicos e 5+ sinergias válidas cada', () => {
-    expect(BUILTIN_THEMES.length).toBeGreaterThanOrEqual(15);
+describe('Banco de Temas e Objetos (25 temas x 20 itens)', () => {
+  it('possui pelo menos 25 temas com 20 objetos únicos e 5+ sinergias válidas cada', () => {
+    expect(BUILTIN_THEMES.length).toBeGreaterThanOrEqual(25);
 
     const themeIds = new Set<string>();
     const allItemIds = new Set<string>();
@@ -173,11 +173,18 @@ describe('Motor de Leilão Autoritativo e PostgreSQL (PGlite)', () => {
   let manager: RoomManager;
   let mock: ReturnType<typeof createMockBroadcaster>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     db = await initDatabase({ inMemory: true });
     await runMigrations(db);
     await seedThemes(db);
     repo = new GameRepository(db);
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  beforeEach(() => {
     mock = createMockBroadcaster();
     manager = new RoomManager(repo, mock.broadcaster, {
       themeDrawMs: 40,
@@ -192,9 +199,8 @@ describe('Motor de Leilão Autoritativo e PostgreSQL (PGlite)', () => {
     });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     manager.shutdown();
-    await db.close();
   });
 
   it('valida lances R$1 +R$1, bloqueia auto-lance, mascara mistério, aplica votação sem auto-voto e salva histórico', async () => {
@@ -415,5 +421,70 @@ describe('Motor de Leilão Autoritativo e PostgreSQL (PGlite)', () => {
     const loaded = await repo.getThemeById(customTheme.id);
     expect(loaded?.isCustom).toBe(true);
     expect(loaded?.items.some((i) => i.id === item.id)).toBe(true);
+  });
+
+  it('suporta Passar Item (bloqueia líder, fecha imediato quando todos passam e acelera quando adversários passam) e Pular Admin', async () => {
+    const created = manager.createRoom({
+      socketId: 'p1',
+      nickname: 'Thiago',
+      avatar: '🦁',
+      playerToken: 'pt-1',
+      settings: {
+        mode: 'MD1',
+        themeSelection: 'manual',
+        selectedThemeIds: ['melhor-quintal'],
+        itemsPerRound: 6,
+        bidTimerSeconds: 10,
+        winnerMode: 'auto',
+        chaosEnabled: false,
+      },
+    });
+    const code = created.data!.roomCode;
+    manager.joinRoom({ socketId: 'p2', roomCode: code, nickname: 'Camila', avatar: '🦊', playerToken: 'pt-2' });
+    manager.joinRoom({ socketId: 'p3', roomCode: code, nickname: 'Lucas', avatar: '🦈', playerToken: 'pt-3' });
+
+    await manager.startGame('p1');
+    await wait(70);
+
+    // Item 0: Todos passam com lance 0 -> encerra IMEDIATAMENTE (sem esperar 10s!)
+    expect(manager.passItem('p1').ok).toBe(true);
+    // Quem passou não pode dar lance no mesmo item
+    expect(manager.placeBid('p1', 1, 0).ok).toBe(false);
+    expect(manager.passItem('p2').ok).toBe(true);
+    expect(manager.passItem('p3').ok).toBe(true);
+
+    let snap = manager.getRoomSnapshot(code)!;
+    expect(snap.phase).toBe('AUCTION_SOLD');
+    expect(snap.lastResolution?.sold).toBe(false);
+
+    // Aguarda ir pro Item 1
+    await wait(80);
+    snap = manager.getRoomSnapshot(code)!;
+    expect(snap.phase).toBe('AUCTION_ACTIVE');
+
+    // Item 1: p1 dá lance R$ 5 -> p1 (líder) não pode passar; p2 e p3 passam -> uncontested e fecha rápido!
+    expect(manager.placeBid('p1', 5, 0).ok).toBe(true);
+    expect(manager.passItem('p1').ok).toBe(false);
+    expect(manager.passItem('p2').ok).toBe(true);
+    expect(manager.passItem('p3').ok).toBe(true);
+
+    snap = manager.getRoomSnapshot(code)!;
+    expect(snap.auction?.uncontested).toBe(true);
+    await wait(120);
+    snap = manager.getRoomSnapshot(code)!;
+    const p1AfterWin = snap.players.find((p) => p.nickname === 'Thiago')!;
+    expect(p1AfterWin.collection.length).toBe(1);
+    expect(p1AfterWin.collection[0].paidPrice).toBe(5);
+    expect(p1AfterWin.budget).toBe(95);
+
+    // Já no Item 2 (AUCTION_ACTIVE) -> testa Admin pular item imediatamente (não-admin é bloqueado)
+    if (snap.phase !== 'AUCTION_ACTIVE') {
+      await wait(60);
+    }
+    expect(manager.skipItemAsHost('p2').ok).toBe(false);
+    expect(manager.skipItemAsHost('p1').ok).toBe(true);
+    snap = manager.getRoomSnapshot(code)!;
+    expect(snap.phase).toBe('AUCTION_SOLD');
+    expect(snap.lastResolution?.sold).toBe(false);
   });
 });

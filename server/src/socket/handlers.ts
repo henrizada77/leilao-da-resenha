@@ -116,6 +116,16 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager): v
       ack?.(result);
     });
 
+    socket.on('auction:pass', (_payload, ack) => {
+      const result = roomManager.passItem(socket.id);
+      ack?.(result);
+    });
+
+    socket.on('auction:skipItem', (_payload, ack) => {
+      const result = roomManager.skipItemAsHost(socket.id);
+      ack?.(result);
+    });
+
     socket.on('game:vote', (payload, ack) => {
       const result = roomManager.castVote(socket.id, payload?.targetPlayerId ?? '');
       ack?.(result);
@@ -147,7 +157,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager): v
     });
 
     socket.on('room:react', (payload, ack) => {
-      const result = roomManager.sendReaction(socket.id, payload?.emoji ?? '🔥');
+      const result = roomManager.sendReaction(socket.id, payload?.emoji ?? '🔥', payload?.text);
       ack?.(result);
     });
 

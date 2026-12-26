@@ -33,13 +33,15 @@ interface RoomPageProps {
   onKickPlayer: (targetId: string) => void;
   onLeave: () => void;
   onPlaceBid: (amount: number, expectedCurrentBid: number) => void;
+  onPassItem: () => void;
+  onSkipItem: () => void;
   onVote: (targetPlayerId: string) => void;
   onSkipVote: () => void;
   onExtendVoting: () => void;
   onEndVotingEarly: () => void;
   onNextRound: () => void;
   onPlayAgain: () => void;
-  onSendReaction: (emoji: string) => void;
+  onSendReaction: (emoji: string, text?: string) => void;
   onNavigate: (path: string) => void;
 }
 
@@ -60,6 +62,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({
   onKickPlayer,
   onLeave,
   onPlaceBid,
+  onPassItem,
+  onSkipItem,
   onVote,
   onSkipVote,
   onExtendVoting,
@@ -253,11 +257,13 @@ export const RoomPage: React.FC<RoomPageProps> = ({
         <LobbyView
           room={currentRoom}
           myPlayerId={playerId}
+          reactions={reactions}
           onUpdateSettings={onUpdateSettings}
           onStartGame={onStartGame}
           onToggleSpectator={onToggleSpectator}
           onKickPlayer={onKickPlayer}
           onLeave={onLeave}
+          onSendReaction={onSendReaction}
           starting={startingGame}
         />
       );
@@ -272,6 +278,8 @@ export const RoomPage: React.FC<RoomPageProps> = ({
           myPlayerId={playerId}
           reactions={reactions}
           onPlaceBid={onPlaceBid}
+          onPassItem={onPassItem}
+          onSkipItem={onSkipItem}
           onSendReaction={onSendReaction}
           biddingPending={biddingPending}
         />
@@ -281,10 +289,12 @@ export const RoomPage: React.FC<RoomPageProps> = ({
         <VotingView
           room={currentRoom}
           myPlayerId={playerId}
+          reactions={reactions}
           onVote={onVote}
           onSkipVote={onSkipVote}
           onExtendVoting={onExtendVoting}
           onEndVotingEarly={onEndVotingEarly}
+          onSendReaction={onSendReaction}
         />
       );
     case 'ROUND_RESULTS':

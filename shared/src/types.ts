@@ -150,6 +150,7 @@ export interface ActiveAuctionSnapshot {
   highestBidderId: string | null;
   highestBidderNickname: string | null;
   highestBidderAvatar: string | null;
+  passedPlayerIds: string[];
   bidHistory: BidEntry[];
   startedAt: number;
   endsAt: number;
@@ -351,6 +352,7 @@ export interface RoomStateSnapshot {
 export interface ReactionBroadcast {
   id: string;
   emoji: string;
+  text?: string;
   nickname: string;
   avatar: string;
   timestamp: number;
